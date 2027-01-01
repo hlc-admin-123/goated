@@ -33,7 +33,7 @@ nav button:disabled{opacity:1}
 @media(max-height:500px){nav div{margin-top:3dvh}}
 nav #back.filling{background-image:linear-gradient(#0000001a,#0000001a);background-repeat:no-repeat;animation:fill var(--hold) linear forwards}
 @keyframes fill{from{background-size:0 100%}to{background-size:100% 100%}}
-#holdHint{position:absolute;margin:0;display:flex;align-items:center;padding:0 22px;white-space:nowrap;transform:translateX(-50%);border-radius:99px;background:#e1e1e0;color:#838383;font:clamp(14px,calc(var(--w)*.036),22px) Newsreader,Georgia,serif;box-shadow:0 7px 12px -4px #352a205c;opacity:0;pointer-events:none;transition:opacity .3s}
+#holdHint{position:absolute;margin:0;display:flex;align-items:center;padding:0 12px;white-space:nowrap;transform:translateX(-50%);border-radius:99px;background:#e1e1e0;color:#838383;font:clamp(14px,calc(var(--w)*.036),22px) Newsreader,Georgia,serif;box-shadow:0 7px 12px -4px #352a205c;opacity:0;pointer-events:none;transition:opacity .3s}
 #holdHint.on{opacity:1}
 #splash{position:fixed;inset:0;display:grid;place-items:center;z-index:90;background:linear-gradient(#727170,#c4c3c2);transition:opacity .32s}
 .ready #splash{opacity:0;pointer-events:none}
@@ -2149,7 +2149,8 @@ function undoDay(){
  function showHint(){
   const row=back.parentElement;reveal();
   hint.style.left=row.offsetLeft+back.offsetWidth/2+'px';
-  hint.style.height=row.offsetHeight+'px';hint.style.top=row.offsetTop-row.offsetHeight-8+'px';
+  const tall=Math.round(row.offsetHeight*.72);hint.style.fontSize=row.offsetHeight*.34+'px'; // same size as the button lettering
+   hint.style.height=tall+'px';hint.style.top=row.offsetTop-tall-8+'px';
   hint.classList.add('on');clearTimeout(hintTimer);hintTimer=setTimeout(()=>hint.classList.remove('on'),2600)
  }
  function fill(ms){back.classList.remove('filling');void back.offsetWidth;back.style.setProperty('--hold',ms+'ms');back.classList.add('filling')}

@@ -145,7 +145,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  */
 @font-face{font-family:Averia;src:url(assets/averia.woff2)}
 .under #studioLink{z-index:1;opacity:1}#sheet{z-index:2}main{z-index:3}
-main::after{top:-1px;left:-.3%;right:-.3%;height:2.55%;background:linear-gradient(#2c21172b,#30251d13 28%,transparent)}
+main::after{top:-1px;left:-.3%;right:-.3%;height:2.55%;background:linear-gradient(#2c21172b,#30251d13 28%,transparent) no-repeat}
 #back{touch-action:manipulation;-webkit-touch-callout:none;user-select:none}
 body.capture *,body.capture{cursor:none!important}
 .capture #pointerDot,.capture nav,.capture #sound,.capture #splash,.isolated main::after,.isolated #wall,.isolated #studioLink{display:none!important}
@@ -214,6 +214,8 @@ function resize(){
  ctx.setTransform(box.width/W*sx,0,0,box.height/H*sy,(box.x-rect.x)*sx,(box.y-rect.y)*sy);
  wall();if(front)draw()
 }
+// Sounds wait until the page is showing, so they don't compete with the first pictures.
+let openSounds;const soundGate=new Promise(r=>openSounds=r);
 const sounds={};
 for(const [name,level] of Object.entries({bubble:.68,peel:.595,book:.98,mark:.47,line:.47,loop:.47,pen:.47,ink:.47,write:.45,shuffle:.52,storm:.32,tap:.12,coins:.65,hold:.105,tear:.39,fall:.32,flap:.34,stone:1.28}))sounds[name]=effect(name+'.wav',level);
 let rustleAt=-Infinity,previousMove=null;
@@ -630,7 +632,7 @@ window.addEventListener("load",async()=>{[cover]=await Promise.all([picture('cov
  if(!front){const requested=queued;
  if(initial===12){blown=true;completedWall();wall()}
  page(initial);if(requested)rip()}
- document.body.classList.add('ready');setTimeout(()=>$('splash')?.remove(),420)
+ document.body.classList.add('ready');openSounds();setTimeout(()=>$('splash')?.remove(),420)
 });photo.src=asset('head.webp');window.onresize=resize;
 function audioReady(){try{if(enabled&&window.AudioContext){ac??=new AudioContext({latencyHint:'interactive'});ac.resume().catch(()=>{})}}catch{ac=null}}
 function near(e){
@@ -979,7 +981,7 @@ studio.onload=()=>{
  const p=backing.getContext('2d');
  const rx=studio.naturalWidth/2048,ry=studio.naturalHeight/1143;
  p.imageSmoothingQuality='high';
- p.drawImage(studio,773*rx,285*ry,505*rx,652*ry,0,0,W,H); // starts below the old tear-off line
+ p.drawImage(studio,773*rx,255*ry,505*rx,682*ry,0,0,W,H);
  const sheet=p.getImageData(0,0,W,H),d=sheet.data;
  for(let i=0;i<d.length;i+=4){
   const tone=.299*d[i]+.587*d[i+1]+.114*d[i+2]-11.5;
@@ -990,9 +992,9 @@ studio.onload=()=>{
 };
 var soundDecoder;
 function effect(url,level,render,layer){
- const data=Promise.all([url,layer].filter(Boolean).map(path=>
+ const data=soundGate.then(()=>Promise.all([url,layer].filter(Boolean).map(path=>
   fetch(asset(path)).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)
- ));
+ )));
  let decoded,token=0;
  // Decode ahead of the first tap, including on iOS where playback needs a gesture.
  const decode=async decoder=>{const bytes=await data;return decoded??=Promise.all(bytes.map(b=>b&&decoder.decodeAudioData(b.slice(0)).catch(()=>null)))};
@@ -2263,22 +2265,12 @@ function bendLeaf(out,amount){
  const src=out.flat,m=out.pad,w=src.width,h=src.height,amp=Math.round(amount*w);
  if(out.amp===amp)return;
  out.amp=amp;
- const p=out.getContext('2d'),off=v=>amp*4*v*(1-v),small=innerWidth<740,n=amp?(small?12:48):1;
+ const p=out.getContext('2d'),off=v=>amp*4*v*(1-v),n=amp?48:1;
  p.clearRect(0,0,out.width,out.height);
- const cast=(g,amp)=>{
-  g.save();g.translate(m,m);
-  g.shadowColor='#271c1038';g.shadowBlur=m*.4;g.shadowOffsetY=m*.15;g.fillStyle='#ddd';
-  g.beginPath();g.moveTo(1,1);g.lineTo(w-1,1);g.quadraticCurveTo(w-1+2*amp,h/2,w-1,h-1);g.lineTo(1,h-1);g.quadraticCurveTo(1+2*amp,h/2,1,1);g.fill();
-  g.restore()
- };
- if(small){
-  if(!out.shade){
-   out.shade=canvas(out.width,out.height);const g=out.shade.getContext('2d');cast(g,0);
-   g.globalCompositeOperation='destination-out';g.fillRect(m+1,m+1,w-2,h-2)
-  }
-  p.drawImage(out.shade,0,0)
- }else cast(p,amp);
  p.save();p.translate(m,m);
+ p.shadowColor='#271c1038';p.shadowBlur=m*.4;p.shadowOffsetY=m*.15;p.fillStyle='#ddd';
+ p.beginPath();p.moveTo(1,1);p.lineTo(w-1,1);p.quadraticCurveTo(w-1+2*amp,h/2,w-1,h-1);p.lineTo(1,h-1);p.quadraticCurveTo(1+2*amp,h/2,1,1);p.fill();
+ p.shadowColor='transparent';
  for(let j=0;j<n;j++){
   const a=off(j/n),b=off((j+1)/n),y=h*j/n,dh=h/n+(j===n-1?0:1);
   p.save();p.transform(1,0,(b-a)*n/h,1,a,y);p.drawImage(src,0,y,w,dh,0,0,w,dh);p.restore()
@@ -2295,13 +2287,13 @@ function shuffle(to){
  if(!document.body.classList.contains('capture')){
   // Independent browser layers. Rasterize each leaf once and let the compositor
   // move it. Keep the canvas renderer for the built-in recorder.
-  const scene=document.createElement('div'),layers=new Map();
+  const scene=document.createElement('div'),layers=new Map(),small=innerWidth<740;
   scene.style.cssText='position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2';
   scene.setAttribute('aria-hidden','true');
   document.body.append(scene);
   function mount(i){
    if(layers.has(i))return;
-   const src=sheet(i),leaf=canvas(Math.min(src.width,Math.max(770,printBox[2])),Math.min(src.height,Math.max(1046,printBox[3])));
+   const src=sheet(i),leaf=small?canvas(Math.round(printBox[2]*.6),Math.round(printBox[3]*.6)):canvas(Math.min(src.width,Math.max(770,printBox[2])),Math.min(src.height,Math.max(1046,printBox[3])));
    const p=leaf.getContext('2d'),d=i%2?1:-1;
    p.scale(leaf.width/W,leaf.height/H);
    p.drawImage(src,0,0,W,H);
@@ -2310,24 +2302,31 @@ function shuffle(to){
    out.style.cssText='position:absolute;pointer-events:none;will-change:transform;left:'+(box.left-box.width*.003-pad*k)+'px;top:'+(box.top-pad*ky)+'px;width:'+out.width*k+'px;height:'+out.height*ky+'px;z-index:'+(count-i);
    layers.set(i,out);scene.append(out)
   }
-  mount(reverse?count:0);
-  ctx.canvas.style.visibility='hidden';
-  sounds.shuffle.play(end/1000);const start=performance.now();
+  let start;
   function slide(now){
    const f=clamp((now-start)/end),clock=end*(reverse?1-f:f);
    const top=Math.min(count,Math.ceil(clock/gap)),bottom=Math.max(0,Math.floor((clock-duration)/gap)+1);
-   for(const [i,c] of layers)if(i<bottom||i>top){c.remove();layers.delete(i)}
-   for(let i=top;i>=bottom;i--){
+   if(!small)for(const [i,c] of layers)if(i<bottom||i>top){c.remove();layers.delete(i)}
+   for(let i=small?count:top;i>=(small?0:bottom);i--){
     mount(i);
     const u=i===count?0:clamp((clock-i*gap)/duration),d=i%2?1:-1,wave=sin(Math.PI*u);
     const x=d*(100*wave+220*u*u)*box.width/W,y=(box.height+innerHeight*.65)*u**1.65;
     layers.get(i).style.transform='translate3d('+x+'px,'+y+'px,0) rotate('+d*(.24*wave+.4*u*u)+'rad)';
-    bendLeaf(layers.get(i),d*wave*.045)
+    if(!small)bendLeaf(layers.get(i),d*wave*.045)
    }
    if(f<1)return requestAnimationFrame(slide);
    scene.remove();ctx.canvas.style.visibility='';riffle=false;day=to;travel()
   }
-  requestAnimationFrame(slide);return
+   function begin(){
+    ctx.canvas.style.visibility='hidden';scene.style.visibility='';
+    sounds.shuffle.play(end/1000);start=performance.now();requestAnimationFrame(slide)
+   }
+   if(small){
+    // One leaf per frame, out of sight, so nothing is drawn while they fly.
+    scene.style.visibility='hidden';let i=0;
+    (function build(){mount(i++);requestAnimationFrame(i<=count?build:begin)})()
+   }else{mount(reverse?count:0);begin()}
+   return
  }
  let next=reverse?count-1:1;
  function prepareNext(){

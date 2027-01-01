@@ -623,7 +623,7 @@ window.addEventListener("load",async()=>{[cover]=await Promise.all([picture('cov
  let fresh=true;
  try{fresh=!localStorage.getItem('leaves.2027.opened')}catch{}
  if(params.get('preview')==='cover'||(!demo&&day<12&&fresh)){
-  firstSheet=day;if(day>0)await plates[day];day=-1
+  firstSheet=day;if(day>0)await plates[day];day=-1;dismissCover() // remember this visitor
  }
  const initial=day;
  if(initial>0&&initial<12)await plates[initial];

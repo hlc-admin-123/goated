@@ -29,7 +29,7 @@ nav{width:min(92vw,clamp(267px,calc(var(--w)*.78),540px))}
 nav div{padding:0;background:#e1e1e0;backdrop-filter:none;-webkit-backdrop-filter:none;grid-template-columns:repeat(3,1fr);height:auto;aspect-ratio:539/69;margin-top:min(calc(var(--w)*.149),6.6dvh);box-shadow:0 7px 12px -4px #352a205c}
 nav div::before,body.empty main::after{display:none}
 nav svg{width:100%;height:100%;filter:none}
-nav button:disabled{opacity:1}
+nav button:disabled{opacity:1}nav.waiting div{animation:waiting .7s ease-in-out infinite alternate}@keyframes waiting{to{opacity:.5}}
 @media(max-height:500px){nav div{margin-top:3dvh}}
 nav #back.filling{background-image:linear-gradient(#0000001a,#0000001a);background-repeat:no-repeat;animation:fill var(--hold) linear forwards}
 @keyframes fill{from{background-size:0 100%}to{background-size:100% 100%}}
@@ -214,8 +214,6 @@ function resize(){
  ctx.setTransform(box.width/W*sx,0,0,box.height/H*sy,(box.x-rect.x)*sx,(box.y-rect.y)*sy);
  wall();if(front)draw()
 }
-// Sounds wait until the page is showing, so they don't compete with the first pictures.
-let openSounds;const soundGate=new Promise(r=>openSounds=r);
 const sounds={};
 for(const [name,level] of Object.entries({bubble:.68,peel:.595,book:.98,mark:.47,line:.47,loop:.47,pen:.47,ink:.47,write:.45,shuffle:.52,storm:.32,tap:.12,coins:.65,hold:.105,tear:.39,fall:.32,flap:.34,stone:1.28}))sounds[name]=effect(name+'.wav',level);
 let rustleAt=-Infinity,previousMove=null;
@@ -586,6 +584,12 @@ function page(m){filmstrip.mute();
  front=paper(day);under=day<0?turnPage(firstSheet):day<11?turnPage(day+1):null;
  grab=sticker=null;hover=drag=false;fall=x=y=tx=ty=lift=0;info();draw();november.activate()
 }
+// A month can be shown once its artwork is in. need() loads it now, ahead of the queue.
+const jobs={},ready=m=>m<1||m>11||!!prints[m];
+function need(m){
+ return ready(m)?Promise.resolve():jobs[m]??=loadPlate(m).catch(err=>console.warn(err)).then(()=>{if(ready(m))primeTurn(m);else delete jobs[m]})
+}
+let wanted=null,ripWait=false;
 async function loadPlate(m){
  if(m===11)return december.load();
  if(m===8)return filmstrip.load();if(panels.has(m))return panelLoad(m);if(m===7)return august.load();
@@ -620,7 +624,7 @@ window.addEventListener("load",async()=>{[cover]=await Promise.all([picture('cov
  order.forEach((m,i)=>{
   plates[m]=waiting[i%waiting.length]=waiting[i%waiting.length].then(async()=>{if(front&&innerWidth<740)await new Promise(r=>setTimeout(r,80));
   while(front&&sticker&&!travelling&&m!==day&&m!==day+1)await new Promise(r=>setTimeout(r,85));
-  return loadPlate(m)}).catch(async err=>{console.warn(err);await loadPlate(m)}).then(()=>primeTurn(m))
+  return need(m)}).then(()=>need(m))
  });
  let fresh=true;
  try{fresh=!localStorage.getItem('leaves.2027.opened')}catch{}
@@ -632,7 +636,7 @@ window.addEventListener("load",async()=>{[cover]=await Promise.all([picture('cov
  if(!front){const requested=queued;
  if(initial===12){blown=true;completedWall();wall()}
  page(initial);if(requested)rip()}
- document.body.classList.add('ready');openSounds();setTimeout(()=>$('splash')?.remove(),420)
+ document.body.classList.add('ready');setTimeout(()=>$('splash')?.remove(),420)
 });photo.src=asset('head.webp');window.onresize=resize;
 function audioReady(){try{if(enabled&&window.AudioContext){ac??=new AudioContext({latencyHint:'interactive'});ac.resume().catch(()=>{})}}catch{ac=null}}
 function near(e){
@@ -693,6 +697,11 @@ function completeTurn(){
 function rip(){
  if(day>=11||travelling)return;
  if(!front||sticker||fall){queued=true;return}
+ const next=day<0?firstSheet:day+1;
+ if(!ready(next)){
+  if(!ripWait){const from=day;ripWait=true;need(next).then(()=>{ripWait=false;if(day===from&&ready(next))rip()})}
+  return
+ }
  audioReady();
  if(!grab){side=1;ty=190}
  grab=null;drag=false;fall=.001;turnStart=performance.now();
@@ -992,9 +1001,9 @@ studio.onload=()=>{
 };
 var soundDecoder;
 function effect(url,level,render,layer){
- const data=soundGate.then(()=>Promise.all([url,layer].filter(Boolean).map(path=>
+ const data=Promise.all([url,layer].filter(Boolean).map(path=>
   fetch(asset(path)).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)
- )));
+ ));
  let decoded,token=0;
  // Decode ahead of the first tap, including on iOS where playback needs a gesture.
  const decode=async decoder=>{const bytes=await data;return decoded??=Promise.all(bytes.map(b=>b&&decoder.decodeAudioData(b.slice(0)).catch(()=>null)))};
@@ -2177,10 +2186,9 @@ function undoDay(){
  }
 }
 $('today').onclick=()=>navigate(calendarDate()[0],true);
-$('end').onclick=async()=>{
+$('end').onclick=()=>{
  if(blowing)return;
- await plates[11];
- progress[11]=30;
+  progress[11]=30;
 
  navigate(11)
 };
@@ -2191,10 +2199,12 @@ function navigate(target,today=false){
   if(today&&target===firstSheet&&!fall&&!travelling){rip();return}
  }
  if(blown&&target===12)return;
+ wanted=target;nav.classList.toggle('waiting',!ready(target));
+ if(!ready(target)){need(target).then(()=>{if(wanted!==target)return;if(ready(target))navigate(target,today);else nav.classList.remove('waiting')});return}
  if(blown){
   blowing=true;audioReady();sounds.flap.play();
   document.body.classList.add('under');document.body.classList.remove('signed');$('studioLink').inert=true;
-  Promise.all([plates[11],studio.decode()]).then(()=>{
+  Promise.all([need(11),studio.decode()]).then(()=>{
    progress[11]=30;front=paper(11);
    const whole=fallenSheet||canvas(W*2,(H+94)*2),p=whole.getContext('2d');
    if(!fallenSheet)p.drawImage(studio,studio.width*769/2048,studio.height*190/1143,studio.width*514/2048,studio.height*61/1143,0,0,W*2,188);
@@ -2279,12 +2289,14 @@ function bendLeaf(out,amount){
  p.restore()
 }
 function shuffle(to){
- const a=Math.min(day,to),b=Math.max(day,to),count=b-a,reverse=day>to;
+ const a=Math.min(day,to),b=Math.max(day,to),reverse=day>to;
+ const ids=[];for(let m=a;m<=b;m++)if(m===day||m===to||ready(m))ids.push(m);
+ const count=ids.length-1;
  const gap=209,duration=660,end=gap*(count-1)+duration,stack=[];
  riffle=true;
- stack[day-a]=front;ctx.imageSmoothingQuality='low';
- if(!reverse&&under&&day>=0&&day+1<to)stack[1]=under;
- const sheet=i=>stack[i]??=turnPage(i+a);
+ stack[ids.indexOf(day)]=front;ctx.imageSmoothingQuality='low';
+ if(!reverse&&under&&day>=0&&day+1<to&&ids[1]===day+1&&ready(day+1))stack[1]=under;
+ const sheet=i=>stack[i]??=turnPage(ids[i]);
  if(!document.body.classList.contains('capture')){
   // Independent browser layers. Rasterize each leaf once and let the compositor
   // move it. Keep the canvas renderer for the built-in recorder.

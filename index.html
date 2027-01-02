@@ -2106,7 +2106,7 @@ function calendarDate(d=new Date(),opening=false){
  const today=localDay(d),first=Date.UTC(2027,0,1)/86400000;
  let removed=-1;
  try{removed=Number(localStorage.getItem('leaves.2027.removed'))}catch{}
- const start=Math.max(first,today-(!opening&&removed>=today-1?0:1));
+ const start=Math.max(first,today-(removed>=today-1?0:1));
  const q=new Date(start*86400000);
  return q.getUTCFullYear()>2027?[12,0]:[q.getUTCMonth(),q.getUTCDate()-1]
 }

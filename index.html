@@ -617,7 +617,7 @@ window.addEventListener("load",async()=>{[cover]=await Promise.all([picture('cov
  if(params.has('trio')&&day===10)progress[day]=27;
  if(params.has('last')&&day<12)progress[day]=days(day)-1;
  if(!demo){
-  syncDay=localDay(new Date());const [m,n]=calendarDate();setProgress(m,n);day=m;live=true;checkDate()
+  syncDay=localDay(new Date());const [m,n]=calendarDate(new Date(),true);setProgress(m,n);day=m;live=true;checkDate()
  }
  const order=[...new Set([day,day+1,day-1,11,...Array.from({length:11},(_,i)=>i+1)])].filter(m=>m>0&&m<12);
  const waiting=Array(innerWidth<740?1:2).fill(Promise.resolve());
@@ -2102,11 +2102,11 @@ nav.addEventListener('click',e=>{if(e.target.closest('button')){reveal();e.targe
 const demo=new URLSearchParams(location.search).has('preview')||location.hash==='#april';
 let syncDay='',live=false,clockTimer,debugging=false;
 function localDay(d){return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
-function calendarDate(d=new Date()){
+function calendarDate(d=new Date(),opening=false){
  const today=localDay(d),first=Date.UTC(2027,0,1)/86400000;
  let removed=-1;
  try{removed=Number(localStorage.getItem('leaves.2027.removed'))}catch{}
- const start=Math.max(first,today-(removed>=today-1?0:1));
+ const start=Math.max(first,today-(!opening&&removed>=today-1?0:1));
  const q=new Date(start*86400000);
  return q.getUTCFullYear()>2027?[12,0]:[q.getUTCMonth(),q.getUTCDate()-1]
 }
